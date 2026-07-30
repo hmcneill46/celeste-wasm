@@ -96,29 +96,28 @@ running `PatchCeleste(false)`.
    `net10.0`. The Makefile also copies from
    `loader/bin/Release/net10.0/publish/wwwroot/_framework`.
 
-2. **The README and frontend are stale.**
-   `README.md` tells builders to install .NET 9.0.4, and
-   `frontend/src/splash.tsx` describes “.NET 9's threaded WebAssembly support.”
+2. **The README and frontend were stale at audit time.**
+   Stage 0 corrects both to .NET 10 and documents the repository-local
+   bootstrap/release commands.
 
-3. **GitHub Actions is stale.**
-   `.github/workflows/main.yml` installs .NET 9 and .NET 8, not .NET 10, before
-   running `make publish`.
+3. **GitHub Actions was stale at audit time.**
+   Stage 0 replaces its moving pnpm and .NET 9/8 setup with the same pinned
+   bootstrap, clean build, validation, and server verification used locally.
 
-4. **The current custom-runtime replacement step appears broken in a fresh
-   clone.** `loader/CelesteLoader.csproj` always runs `replaceruntime.sh` before
-   a build. That script looks for a repository-local
-   `nuget/microsoft.netcore.app.runtime.mono.multithread.browser-wasm/`
-   directory. The current Makefile no longer sets `NUGET_PACKAGES` to
-   `<repo>/nuget` or performs the explicit local restore that created this
-   directory in the earlier .NET 9 build. No `nuget/` directory is in a fresh
-   clone. This must be reproduced and fixed before treating the current web
-   release as buildable.
+4. **The missing runtime-pack root cause is confirmed.**
+   The .NET 10 migration removed the explicit restore with repository-local
+   `NUGET_PACKAGES` that the earlier build performed, but retained the
+   `replaceruntime.sh` hook. Stage 0 restores workload set `10.0.103` and all
+   packages into `.tools/nuget/packages` before transactionally replacing and
+   verifying the exact `10.0.3` multithreaded browser-WASM pack.
 
-5. **The Makefile is Linux/GNU-oriented.** Its `sed -i` invocations use GNU
-   syntax, and its `split -d` numeric suffix invocation is not portable to the
-   default macOS tools. A native Apple Silicon build cannot be assumed to work.
-   A pinned Linux container is the lowest-risk initial web-build environment,
-   while Xcode and IPA packaging remain native on macOS.
+5. **The audited Makefile was Linux/GNU-oriented.**
+   Stage 0 moves mutation and splitting into checked Python tools and reduces
+   the Makefile to portable wrappers. The frozen statics archive contains Linux
+   x86-64 host tools; on Apple Silicon the build retains its custom Emscripten
+   sources/cache while selecting the matching official .NET `10.0.3`
+   osx-arm64 LLVM/Binaryen/Node host packs. A digest-pinned Linux amd64
+   container remains available as a fallback.
 
 6. **Several patch/build-helper files are no longer active.**
    `emsdk.patch`, `emsdk.2.patch`, `lua.patch`, `sanitizeemsdk.py`, and
@@ -126,10 +125,10 @@ running `PatchCeleste(false)`.
    project. The custom `statics/emsdk.zip` may already incorporate relevant
    fixes, but that provenance needs verification. `nlua.patch` is still applied.
 
-7. **Dependency reproducibility is mixed.**
-   The statics release UUID and MonoMod commit are pinned. FNA is cloned from
-   the moving `25.11` branch; NLua and SteamKit2.WASM are cloned without a
-   commit pin.
+7. **Dependency reproducibility was mixed at audit time.**
+   `build/dependencies.lock` now records all nine statics hashes/sizes, the
+   exact FNA/MonoMod/NLua/SteamKit2.WASM commits, and the Node, pnpm, SDK,
+   workload, runtime-pack, and container versions.
 
 8. **The checked-in `_headers` file is deployment metadata, not runtime
    enforcement.** It contains COOP and COEP rules for hosts such as Cloudflare
@@ -154,87 +153,68 @@ running `PatchCeleste(false)`.
 
 ### 2.1 Entry points
 
-- Development: `make serve`
-- Release: `make publish`
-- Frontend only: `pnpm build`
-- Vite preview of an existing frontend build: `pnpm preview`
+```sh
+./scripts/bootstrap-web-toolchain.sh
+./scripts/fetch-web-dependencies.sh
+./scripts/build-web.sh --clean
+./scripts/validate-web-build.sh artifacts/webleste-web
+./scripts/serve-web-build.sh --verify artifacts/webleste-web
+```
 
-`make serve` and `make publish` both depend on the full `build` target, so both
-rebuild the .NET runtime/framework and frontend prerequisites first.
+`--incremental` is an explicit faster mode that reuses generated state only
+after inputs are revalidated. On a host unable to run the frozen Linux tools,
+`scripts/build-web-container.sh --clean` uses the digest-pinned Linux amd64
+fallback with Docker Engine, Colima, Podman, or nerdctl.
 
-### 2.2 `make publish`, as currently written
+### 2.2 Exact clean release process
 
-1. `make deps`:
-   - creates `statics/`;
-   - downloads nine files from FNA-WASM-Build release
-     `5ca6e290-3dbe-49dd-b7f8-647e3af0a709`:
-     `FAudio.a`, `FNA3D.a`, `libmojoshader.a`, `SDL3.a`, `liba.o`,
-     `hot_reload_detour.o`, `libcrypto.a`, `dotnet.zip`, and `emsdk.zip`;
-   - clones FNA recursively from branch `25.11`;
-   - clones MonoMod recursively and resets it to
-     `8e904f7979c9423982c1f786ba57fdb22a5556d2`;
-   - clones NLua recursively and applies `nlua.patch`;
-   - clones SteamKit2.WASM recursively.
-2. Runs `pnpm i`.
-3. Removes old `frontend/public/_framework`,
-   `loader/bin/Release/net10.0/publish/wwwroot/_framework`, and extracted
-   `statics/dotnet`/`statics/emsdk` if present.
-4. Extracts `statics/dotnet.zip` to `statics/dotnet`.
-5. Extracts `statics/emsdk.zip` under `statics/`.
-6. Runs:
-
-   ```sh
-   dotnet publish loader -c Release --nodereuse:false -v n
-   ```
-
-7. During the MSBuild lifecycle:
-   - `BeforeBuild` invokes `replaceruntime.sh`;
-   - the custom .NET runtime pack under `statics/dotnet` is substituted for the
-     resolved browser-WASM runtime pack;
-   - the custom Emscripten tools under `statics/emsdk` are selected;
-   - `_WasmPInvokeTablePath` is edited so generated
-     `Celeste_Wasm_mm`/`Celeste.Wasm.mm` identifiers become `Celeste`;
-   - selected assemblies are AOT compiled and the rest are interpreted;
-   - pthreads, SIMD, WASM exception handling, WasmFS, OffscreenCanvas support,
-     WebGL 2 minimum, mimalloc, and a 4 GiB-minus-one-page maximum are linked.
-8. Copies
-   `loader/bin/Release/net10.0/publish/wwwroot/_framework` to
-   `frontend/public/_framework`.
-9. Applies three textual mutations to generated files:
-   - in `dotnet.native.*.js`, pre-registers `.canvas` in
-     `transferredCanvasNames` once on the window, working around canvas transfer
-     into .NET-created threads;
-   - in `dotnet.runtime.*.js`, changes an encoded ULEB limit from `32768` to
-     `65535`;
-   - in `dotnet.native.*.js`, replaces `runEmAsmFunction(...)` with
-     `runMainThreadEmAsm(..., 1)` for the FMOD main-thread call.
-10. Splits `dotnet.native.*.wasm` into 20 MiB numeric fragments with a one-digit
-    suffix and removes the unsplit file. The frontend resource loader requests
-    `defaultUri + "0"`, then `"1"`, and so on until it receives a non-200
-    response.
-11. Runs `pnpm build`, which is:
-
-    ```sh
-    tsc -p frontend/tsconfig.json
-    vite build
-    ```
-
-12. Vite uses `frontend/` as its root, `./` as its public base, ES2022 as its
-    production target, Terser for JavaScript, Lightning CSS, the Dreamland
-    plugin, and an optional analytics tag transform.
+1. `scripts/web-env.sh` selects repository-local Node `22.23.2`, pnpm `11.9.0`,
+   .NET SDK/workload set `10.0.103`, NuGet paths, stores, locale, and telemetry
+   settings.
+2. `fetch-web-dependencies.sh` verifies all statics assets from release
+   `5ca6e290-3dbe-49dd-b7f8-647e3af0a709`, checks out every source dependency at
+   its locked commit recursively, and verifies/applies `nlua.patch`.
+3. The checked patch-script fixture suite runs.
+4. The `wasm-tools` workload is restored at workload version `10.0.103`. On
+   Apple Silicon, matching `10.0.3` osx-arm64 host executables drive the
+   custom frozen Emscripten sources and cache; a compile/link probe must pass.
+5. `dotnet restore` populates `.tools/nuget/packages`, including
+   `microsoft.netcore.app.runtime.mono.multithread.browser-wasm/10.0.3`.
+6. `replaceruntime.sh --prepare` verifies the statics archive layout/hash,
+   backs up the stock pack, stages a complete replacement, swaps it
+   transactionally, and then verifies every archived file. The project invokes
+   `--verify` again before build, so stock fallback is impossible.
+7. `dotnet publish loader/CelesteLoader.csproj -c Release --no-restore` runs
+   AOT with threads, SIMD, Wasm exception handling, WasmFS, OffscreenCanvas,
+   WebGL 2, FMOD/FNA natives, and the checked P/Invoke mutation. Required
+   MSBuild markers are verified in the build log.
+8. `_framework` is copied to `frontend/public/`. The canvas transfer, ULEB
+   limit, and FMOD proxy mutations each require their exact old/new match
+   counts; changed generated code fails the build.
+9. The native Wasm is split into deterministic 20 MiB numbered fragments,
+   stale fragments are removed, reconstruction is hash-checked, and the
+   unsplit file is removed.
+10. `pnpm install --frozen-lockfile` and `pnpm build` produce `frontend/dist/`.
+11. The site and MIME map are staged, `build-manifest.json` is generated, and
+    the full structure/reference/runtime-patch/proprietary-content validation
+    runs before and after atomic publication.
 
 ### 2.3 Expected release output
 
-Vite's default output directory is relative to its configured root, so the
-release site is:
+Vite's intermediate output remains:
 
 ```text
 frontend/dist/
 ```
 
-The GitHub workflow confirms this by uploading `frontend/dist/` as the
-`webleste-loader` artifact and later packaging it as
-`webleste-loader.tar.zst`.
+The validated release consumed by the future iOS bundle is:
+
+```text
+artifacts/webleste-web/
+```
+
+GitHub Actions uploads the validated artifact directory and packages the same
+contents for the continuous release/deployment jobs.
 
 Expected contents include:
 
@@ -245,27 +225,31 @@ Expected contents include:
   scripts, and other .NET runtime resources;
 - split native WASM fragments named like the original
   `dotnet.native.<hash>.wasm0`, `.wasm1`, and so on;
+- `build-manifest.json` and `mime-types.json`;
 - the bundled Epoxy WASM asset emitted by Vite.
 
-There is no generated output in a fresh clone. The audit did not run
-`make publish`, because it downloads/builds a large dependency graph and the
-current toolchain/runtime replacement inconsistencies need to be resolved
-first.
+There is no generated output in a fresh clone, and all toolchains, dependency
+checkouts, NuGet state, and artifacts are ignored.
 
 ### 2.4 Script and patch-helper inventory
 
 | File | Current status and purpose |
 | --- | --- |
-| `Makefile` | Active top-level dependency, .NET, generated-glue, dev-server, and release orchestration. |
+| `Makefile` | Portable convenience wrappers around the checked scripts; it contains no generated-file mutations. |
 | `package.json` | Active frontend scripts: TypeScript+Vite build, Vite dev/preview, and Prettier. |
-| `replaceruntime.sh` | Active through the loader project's `BeforeBuild`; replaces `lib`/`native` in a repository-local NuGet browser-WASM runtime pack with `statics/dotnet.zip`. Its expected local NuGet directory is no longer created by the Makefile. |
+| `replaceruntime.sh` | Explicitly prepares or verifies the repository-local `10.0.3` multithread runtime pack transactionally; MSBuild runs verification only. |
+| `scripts/patch-generated-runtime.py` | Exact-count generated JavaScript and P/Invoke mutations with JSON evidence. |
+| `scripts/split-native-wasm.py` | Deterministic 20 MiB splitting, stale cleanup, fragment hashes, and reconstruction verification. |
+| `scripts/build-web.sh` | Clean/incremental release orchestration, manifest generation, and validation. |
+| `scripts/validate-web-build.sh` | Structure, reference, content, runtime patch, split, MIME, and manifest audit. |
+| `scripts/serve-web-build.sh` | Loopback-only server with isolation headers, explicit MIME types, streaming, HEAD, real 404s, and command-line self-test. |
 | `nlua.patch` | Active; applied immediately after cloning NLua. It makes callback annotations unconditional and supplies a local `MonoPInvokeCallbackAttribute`, among other WASM callback changes. |
 | `hackfix.sh` | Inactive and stale-looking; empties two generated .NET 9 `iced` assembly-attribute files under MonoMod build output. |
 | `sanitizeemsdk.py` | Inactive in the current Makefile; copied from the .NET runtime tooling to update/prune npm content and remove tests/large unused Emscripten components. It is mutating build-preparation tooling, not a host diagnostic. |
 | `emsdk.patch` | Inactive in the current Makefile; changes an Emscripten HTML5 callback proxy from synchronous stack-backed dispatch to asynchronous heap-backed dispatch. |
 | `emsdk.2.patch` | Inactive in the current Makefile; fixes a WasmFS `ProxyWorker` construction race while retaining its proxy-queue heartbeat. |
 | `lua.patch` | Inactive in the current Makefile; configures Lua for Emscripten/pthreads and changes the `lua_setmetatable` signature. The repository already contains `loader/lua54.a`. |
-| `.github/workflows/main.yml` | Active only in GitHub Actions; builds on Ubuntu, uploads `frontend/dist`, creates the continuous `latest` release archive, and deploys the same directory to Cloudflare Pages. Its .NET setup is stale. |
+| `.github/workflows/main.yml` | Runs the pinned bootstrap, clean validated build, and loopback server self-test on Ubuntu, then publishes the validated artifact. |
 | `frontend/public/_headers` | Copied into release output for compatible static hosts; it is not executed locally and does not configure `WKWebView` by itself. |
 
 ## 3. Features essential for startup
@@ -359,9 +343,11 @@ Those are encouraging prerequisites, not proof of this application. Risks are:
 13. **File picker mismatch.** Chromium-style directory pickers are unavailable.
     Drag/drop is not a practical iPhone setup path. A native document picker and
     import bridge are required.
-14. **Current web build health.** The .NET 9/10 mismatch, stale CI, broken-looking
-    runtime replacement path, and GNU-only Makefile are blockers before iOS
-    behavior can even be measured reliably.
+14. **Web validation is necessary but not an iOS runtime test.** Stage 0
+    addresses the audited .NET mismatch, stale CI, missing runtime-pack restore,
+    moving dependencies, and GNU-only mutations, and produces a validated
+    release. The remaining gate is the physical-device WebKit probe below; the
+    command-line checks do not prove that the game starts in `WKWebView`.
 
 ## 5. Proposed iOS architecture
 
@@ -383,8 +369,9 @@ Those are encouraging prerequisites, not proof of this application. Risks are:
 
 ### 5.2 Bundled web site and loopback server
 
-- Build Webleste separately and copy the exact `frontend/dist/` tree into an
-  application resource directory such as `Resources/WebBuild`.
+- Build Webleste separately and copy the exact validated
+  `artifacts/webleste-web/` release into an application resource directory
+  such as `Resources/WebBuild`.
 - Start a minimal HTTP/1.1 static server before creating/loading the web view.
 - Bind only to IPv4 `127.0.0.1`, fixed port `38657`.
 - Load exactly `http://127.0.0.1:38657/`; never alternate between
@@ -463,7 +450,7 @@ WebGL, OPFS, and offline operation are more important than minimum native code.
 ## 7. Chosen primary architecture
 
 Choose the native SwiftUI/Swift shell, persistent `WKWebView`, bundled
-`frontend/dist`, and loopback HTTP server at
+`artifacts/webleste-web`, and loopback HTTP server at
 `http://127.0.0.1:38657`.
 
 It preserves the existing web runtime, provides standard response semantics for
@@ -641,11 +628,12 @@ Work:
   correct;
 - support Apple Silicon through either portable scripts or a pinned Linux
   container;
-- produce a manifest of every file copied into `frontend/dist`.
+- produce a release manifest in `artifacts/webleste-web/`.
 
 Acceptance:
 
-- a clean checkout produces `frontend/dist/` with one documented command;
+- a clean checkout produces validated `artifacts/webleste-web/` with one
+  documented command after bootstrap;
 - two clean builds use the expected toolchain and have explainable output
   differences;
 - all three generated JavaScript patches and the P/Invoke patch report exactly
@@ -682,7 +670,7 @@ Work:
 
 - add the SwiftUI/UIKit shell, fixed landscape configuration, server, persistent
   web view, navigation policy, diagnostics, and lifecycle handling;
-- bundle the audited `frontend/dist`;
+- bundle the audited `artifacts/webleste-web` release;
 - add an iOS frontend mode with analytics and game-download features disabled.
 
 Acceptance:

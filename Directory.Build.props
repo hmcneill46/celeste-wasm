@@ -1,5 +1,18 @@
 <Project>
-	<PropertyGroup>
-		<RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
-	</PropertyGroup>
+  <PropertyGroup>
+    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
+  </PropertyGroup>
+
+  <!--
+    Release assemblies must not embed a developer checkout or PDB path.
+    This file also applies to the pinned source dependencies cloned beneath
+    the repository root.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <Deterministic>true</Deterministic>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>portable</DebugType>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/webleste/</PathMap>
+  </PropertyGroup>
 </Project>

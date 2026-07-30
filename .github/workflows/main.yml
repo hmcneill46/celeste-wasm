@@ -19,41 +19,26 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: latest
+      - name: Install host prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mono-devel
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
+      - name: Bootstrap pinned web toolchain
+        run: ./scripts/bootstrap-web-toolchain.sh
 
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Setup Dotnet
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            9.0.x
-            8.0.x
-
-      - name: Install mono
-        run: sudo apt-get install mono-devel
-
-      - name: Build Csproj
+      - name: Build and validate release
         env:
           ANALYTICS_TAG: ${{ vars.ANALYTICS_TAG }}
-        run: |
-          cd loader && dotnet workload restore && cd ..
-          make publish
+        run: ./scripts/build-web.sh --clean
+
+      - name: Verify loopback server behavior
+        run: ./scripts/serve-web-build.sh --verify artifacts/webleste-web
 
       - uses: actions/upload-artifact@v4
         with:
           name: webleste-loader
-          path: frontend/dist/
+          path: artifacts/webleste-web/
           compression-level: 6
 
   upload:

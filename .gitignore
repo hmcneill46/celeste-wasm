@@ -10,8 +10,14 @@ obj
 
 /node_modules
 /frontend/public/_framework
+/frontend/public/_content
 /frontend/public/content
 /frontend/dist
 
 analytics_tag
 .DS_Store
+
+# Repository-local, reproducible web toolchain and generated release state.
+/.tools*/
+/.build/
+/artifacts/

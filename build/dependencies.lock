@@ -1,0 +1,100 @@
+{
+  "formatVersion": 1,
+  "toolchain": {
+    "node": {
+      "version": "22.23.2",
+      "darwinArm64Url": "https://nodejs.org/dist/v22.23.2/node-v22.23.2-darwin-arm64.tar.gz",
+      "darwinArm64Sha256": "61130f394c1630d211dd50aecc4353d379480f36d3ac913cd85dbba1aed585c6",
+      "linuxX64Url": "https://nodejs.org/dist/v22.23.2/node-v22.23.2-linux-x64.tar.gz",
+      "linuxX64Sha256": "b294a556e639d64338823920e5866c21c02741742d2e1529ee1a225c1ec9252a"
+    },
+    "pnpm": {
+      "version": "11.9.0"
+    },
+    "dotnet": {
+      "sdkVersion": "10.0.103",
+      "runtimeVersion": "10.0.3",
+      "runtimePackVersion": "10.0.3",
+      "workload": "wasm-tools",
+      "workloadVersion": "10.0.103",
+      "installerUrl": "https://dot.net/v1/dotnet-install.sh",
+      "installerSha256": "082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e",
+      "darwinArm64Url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.103/dotnet-sdk-10.0.103-osx-arm64.tar.gz",
+      "darwinArm64Sha512": "72ad818d165c1a07898b81f9f989d761dff2c7b7b5d21cc2a151621d2fc2081c7bbe066cb59cac654c19373603c7a129f7c7c7a11ce51bd1cdf48e05a4de78ca",
+      "linuxX64Url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.103/dotnet-sdk-10.0.103-linux-x64.tar.gz",
+      "linuxX64Sha512": "bab94f13c57b2ac821d4924fe66084be9b44c41761ff7ff64522c8f7aba345659d31258401dcec31cc3cf6ccae1d012623075aca1c9b9165bcfe5ba9abda1c0c"
+    }
+  },
+  "statics": {
+    "release": "5ca6e290-3dbe-49dd-b7f8-647e3af0a709",
+    "producerRepository": "https://github.com/r58Playz/FNA-WASM-Build",
+    "producerCommit": "6720ef0bcd170517b63b0ce45fbf80ddefcfc2c2",
+    "runtimeSourceTag": "v10.0.3",
+    "emsdkVersion": "3.1.56",
+    "assets": {
+      "FAudio.a": {
+        "sha256": "1b927987fd7e899b3e5a7d250494cb0bfdddd398e403445ca820b09136938f34",
+        "size": 272058
+      },
+      "FNA3D.a": {
+        "sha256": "e97cec919686430d07f398ac45a67dd3bd8a06d46f5e701d906f8c70fb357f82",
+        "size": 204594
+      },
+      "SDL3.a": {
+        "sha256": "fc78383e3bad0e065f35e4a9d431ccaa5ce03b1483ba5a6a0f95dc9a706c5d4c",
+        "size": 2000884
+      },
+      "dotnet.zip": {
+        "sha256": "fedf428e6dd83aebf048a7d4b3f3f6fad09b1fb3b987659e453c603617005643",
+        "size": 35033477
+      },
+      "emsdk.zip": {
+        "sha256": "063a16daf3b57cf8b123decd99a02241a9d2576eb75aeeb605da2b417d6e6381",
+        "size": 659933657
+      },
+      "hot_reload_detour.o": {
+        "sha256": "aced73eef591ed06dc554a2162d86a263f61ea5c0c8d2e19b1189fe347ed6d92",
+        "size": 8752
+      },
+      "liba.o": {
+        "sha256": "deb4e692cdba72c48e8d4a017a94dc455b740d02e7695ff6d395119cd279cf43",
+        "size": 5574
+      },
+      "libcrypto.a": {
+        "sha256": "bce0239845366c343c5e507a9351801810b76c955809a537a1f75384ba731fe7",
+        "size": 5072958
+      },
+      "libmojoshader.a": {
+        "sha256": "996cd29c8ff6de50c14afb78bb44c4ee74c6a16d93a48bc2604a88d8eac7a59a",
+        "size": 208130
+      }
+    }
+  },
+  "container": {
+    "baseImage": "mcr.microsoft.com/dotnet/sdk:10.0.103-noble-amd64@sha256:b1ae36d53ae3803280431dc4b67ebdcc29ffb20c09a40748de154b584c05b259",
+    "platform": "linux/amd64"
+  },
+  "git": {
+    "FNA": {
+      "url": "https://github.com/FNA-XNA/FNA",
+      "commit": "fb477d965e2e7c531a7dba3a10295ff1f8d1fb9f",
+      "recursive": true
+    },
+    "MonoMod": {
+      "url": "https://github.com/r58Playz/MonoMod",
+      "commit": "8e904f7979c9423982c1f786ba57fdb22a5556d2",
+      "recursive": true
+    },
+    "NLua": {
+      "url": "https://github.com/EverestAPI/NLua",
+      "commit": "e5b81a252f13f95b4280f784b7dbdca8bad4b79a",
+      "recursive": true,
+      "patch": "nlua.patch"
+    },
+    "SteamKit2.WASM": {
+      "url": "https://github.com/MercuryWorkshop/SteamKit2.WASM",
+      "commit": "a7fc94b614c0e5b5753b83254ba62f85d1828d0e",
+      "recursive": true
+    }
+  }
+}

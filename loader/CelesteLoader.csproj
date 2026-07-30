@@ -29,13 +29,14 @@
 		<WasmRunWasmOpt>true</WasmRunWasmOpt>
 
 		<WasmBitcodeCompileOptimizationFlag>-O3</WasmBitcodeCompileOptimizationFlag>
-		<WasmNativeStrip>false</WasmNativeStrip>
-		<WasmNativeDebugSymbols>true</WasmNativeDebugSymbols>
+		<WasmNativeStrip>true</WasmNativeStrip>
+		<WasmNativeDebugSymbols>false</WasmNativeDebugSymbols>
 
 		<WebAssemblyEnableStreamingResponse>true</WebAssemblyEnableStreamingResponse>
 
 		<!-- MAXIMUM_MEMORY is 4GiB - 1 wasm page (64kib) -->
 		<EmccExtraLDFlags>-sMIN_WEBGL_VERSION=2 -sWASMFS -sOFFSCREENCANVAS_SUPPORT -sMAXIMUM_MEMORY=4294901760 -sMALLOC=mimalloc</EmccExtraLDFlags>
+		<EmccExtraCFlags>-ffile-prefix-map=$(WEBLESTE_ROOT)=/_/webleste -fdebug-prefix-map=$(WEBLESTE_ROOT)=/_/webleste</EmccExtraCFlags>
 		<EmccLinkOptimizationFlag>-O3</EmccLinkOptimizationFlag>
 		<EmccCompileOptimizationFlag>-O3</EmccCompileOptimizationFlag>
 		<EmccEnvironment>web,worker</EmccEnvironment>
@@ -49,8 +50,15 @@
 		<__EmscriptenNodeToolsPath>$(EmsdkRoot)node/bin/node</__EmscriptenNodeToolsPath>
 		<__WasmClang>$(EmsdkRoot)emscripten/emcc</__WasmClang>
 
-        <MicrosoftNetCoreAppRuntimePackDir>$(MSBuildProjectDirectory)\..\statics\dotnet</MicrosoftNetCoreAppRuntimePackDir>
-        <MicrosoftNetCoreAppRuntimePackRidDir>$(MicrosoftNetCoreAppRuntimePackDir)\runtimes\browser-wasm</MicrosoftNetCoreAppRuntimePackRidDir>
+		<!--
+			The frozen statics archive contains Linux x86-64 host executables.
+			On Apple Silicon, build-web.sh keeps its patched Emscripten sources
+			and cache but supplies the matching 10.0.3 workload's native host
+			LLVM/Binaryen/Node paths through these environment-backed properties.
+		-->
+		<__EmscriptenUpstreamBinPath Condition="'$(WEBLESTE_EMSDK_BIN)' != ''">$(WEBLESTE_EMSDK_BIN)</__EmscriptenUpstreamBinPath>
+		<__EmscriptenNodeToolsPath Condition="'$(WEBLESTE_EMSDK_NODE)' != ''">$(WEBLESTE_EMSDK_NODE)</__EmscriptenNodeToolsPath>
+
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -81,14 +89,6 @@
 		<AOTWhitelist Include="MonoMod.RuntimeDetour.HookGen" />
 	</ItemGroup>
 
-	<Target Name="UpdateRuntimePack" AfterTargets="ResolveFrameworkReferences">
-		<ItemGroup>
-			<ResolvedRuntimePack PackageDirectory="$(MicrosoftNetCoreAppRuntimePackDir)"
-				Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
-		</ItemGroup>
-		<Message Text="Using custom runtime pack: %(ResolvedRuntimePack.PackageDirectory)" Importance="High" />
-	</Target>
-
 	<Target Name="BypassWasmAOTTrimCheck" BeforeTargets="_WasmAotCompileApp">
 		<PropertyGroup>
 			<PublishTrimmed>true</PublishTrimmed>
@@ -108,7 +108,7 @@
 	</Target>
 
 	<ItemGroup>
-		<WasmOptConfigurationFlags Include="-O4 -O4 -O4 -g"></WasmOptConfigurationFlags>
+		<WasmOptConfigurationFlags Include="-O4 -O4 -O4"></WasmOptConfigurationFlags>
 	</ItemGroup>
 
 	<ItemGroup>
@@ -164,14 +164,14 @@
 		<PackageReference Include="MAB.DotIgnore" Version="3.0.2" />
 	</ItemGroup>
 
-	<Target Name="BeforeBuild">
-		<Exec Command="bash '$(MSBuildProjectDirectory)/../replaceruntime.sh'" />
-		<Message Importance="High" Text="Replaced runtime" />
+	<Target Name="VerifyCustomRuntimePack" BeforeTargets="BeforeBuild">
+		<Exec Command="bash &quot;$(MSBuildProjectDirectory)/../replaceruntime.sh&quot; --verify" />
+		<Message Importance="High" Text="Verified Webleste custom runtime pack" />
 	</Target>
 
 	<Target Name="HackMonoPinvokeTable" BeforeTargets="_WasmCompileNativeSourceFiles" DependsOnTargets="_GenerateManagedToNative">
-		<Exec Command="sed -i $(_WasmPInvokeTablePath) -e 's/Celeste_Wasm_mm/Celeste/g' -e 's/Celeste.Wasm.mm/Celeste/g'" />
-		<Message Importance="High" Text="PInvoke table hacked" />
+		<Exec Command="python3 &quot;$(MSBuildProjectDirectory)/../scripts/patch-generated-runtime.py&quot; pinvoke &quot;$(_WasmPInvokeTablePath)&quot; --report &quot;$(MSBuildProjectDirectory)/../.build/patch-reports/pinvoke.json&quot; --expected-identifier 8 --expected-assembly 9" />
+		<Message Importance="High" Text="Verified Webleste P/Invoke table mutation" />
 	</Target>
 
 	<!-- do not touch unless you like debugging -->

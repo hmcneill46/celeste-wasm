@@ -16,11 +16,52 @@ A mostly-complete port of Celeste (2018) to WebAssembly, with full support for E
 
 ## I want to build this
 
-1. Ensure node and pnpm exist and `pnpm i`
-2. Install dotnet 9.0.4
-3. Install the mono-devel package on your distro
-4. Run `sudo dotnet workload restore` in `loader/`
-5. Run `make serve` for a dev server and `make publish` for a release build
+On Apple Silicon macOS, provision the pinned repository-local Node 22, pnpm,
+and .NET 10 toolchain without changing your shell configuration:
+
+```sh
+./scripts/bootstrap-web-toolchain.sh
+```
+
+Mono must already be installed. The statics release includes a frozen Linux
+x86-64 Emscripten toolchain. On Apple Silicon the build keeps its custom
+Emscripten sources/cache and selects the matching arm64 host tools from the
+pinned .NET workload, so the complete native build is:
+
+```sh
+./scripts/build-web.sh --clean
+```
+
+The same commands support Linux x86-64. A digest-pinned, headless container
+fallback is available for a host on which the native Emscripten preflight
+cannot run:
+
+```sh
+./scripts/build-web-container.sh --clean
+```
+
+Docker is optional and Docker Desktop is neither installed nor required.
+
+The validated release is written atomically to
+`artifacts/webleste-web/`; the intermediate Vite output remains at
+`frontend/dist/`. Validate or serve an existing release with:
+
+```sh
+./scripts/validate-web-build.sh artifacts/webleste-web
+./scripts/serve-web-build.sh --verify artifacts/webleste-web
+./scripts/serve-web-build.sh artifacts/webleste-web
+```
+
+The dependency lock pins every downloaded statics asset by hash, all source
+checkouts by commit, and the .NET runtime/workload versions. The custom
+FNA-WASM-Build runtime is transactionally substituted into the restored
+multithreaded browser-WASM NuGet pack because Webleste depends on runtime
+changes that are not present in the stock pack. Generated JavaScript and
+P/Invoke mutations use exact match-count checks: a changed generator is a hard
+build incompatibility that must be inspected, not silently skipped.
+
+The release contains the loader and runtime only. It does not contain Celeste
+game files; each user must import files from a legally owned FNA copy.
 
 ## I want to figure out how this works
 
